@@ -60,7 +60,15 @@ jobs:
           mkdir -p build/dmg
           cp -R dist/Mirada.app build/dmg/
           cp packaging/desktop/INSTALLASJON-macOS.txt build/dmg/
-          hdiutil create -volname Mirada -srcfolder build/dmg -ov -format UDZO "dist/Mirada-$version-macOS-$(uname -m).dmg"
+          image="dist/Mirada-$version-macOS-$(uname -m).dmg"
+          for attempt in 1 2 3; do
+            if hdiutil create -fs HFS+ -volname Mirada -srcfolder build/dmg -ov -format UDZO "$image"; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 5
+          done
+          hdiutil verify "$image"
       - name: Third-party licenses
         shell: bash
         run: |
