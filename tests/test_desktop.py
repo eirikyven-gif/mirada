@@ -1,0 +1,70 @@
+"""Regression checks for user data and desktop permissions."""
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from mirada import config
+
+
+@pytest.mark.parametrize(('platform', 'relative'), [
+    ('win32', 'local/Mirada'), ('darwin', 'Library/Application Support/Mirada'),
+    ('linux', '.config/mirada'),
+])
+def test_platform_data_and_legacy_migration(tmp_path, monkeypatch, platform, relative):
+    monkeypatch.setattr(config, 'sys', SimpleNamespace(platform=platform))
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: tmp_path))
+    monkeypatch.delenv('XDG_CONFIG_HOME', raising=False)
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'local'))
+    legacy = tmp_path / '.config/mirada'
+    legacy.mkdir(parents=True)
+    (legacy / 'guion.md').write_text('Ærlig manus om øyer og blåbær', encoding='utf-8')
+    target = config.config_dir()
+    assert target == tmp_path / relative
+    assert (target / 'guion.md').read_text(encoding='utf-8') == 'Ærlig manus om øyer og blåbær'
+    (target / 'guion.md').write_text('Nyere manus', encoding='utf-8')
+    assert (config.config_dir() / 'guion.md').read_text(encoding='utf-8') == 'Nyere manus'
+
+
+def test_failed_atomic_replace_preserves_script(tmp_path, monkeypatch):
+    manuscript = tmp_path / 'manus.md'
+    manuscript.write_text('Opprinnelig manus', encoding='utf-8')
+
+    def fail_replace(*args):
+        raise PermissionError('Filen er låst')
+
+    monkeypatch.setattr(Path, 'replace', fail_replace)
+    with pytest.raises(PermissionError):
+        config.atomic_write(manuscript, 'Nytt manus')
+    assert manuscript.read_text(encoding='utf-8') == 'Opprinnelig manus'
+    assert list(tmp_path.iterdir()) == [manuscript]
+
+
+def test_macos_denied_permission_never_opens_microphone(monkeypatch):
+    from PySide6.QtCore import Qt
+
+    from mirada import platform_support as support
+
+    monkeypatch.setattr(support, 'sys', SimpleNamespace(platform='darwin'))
+    app = SimpleNamespace(checkPermission=lambda p: Qt.PermissionStatus.Denied)
+    monkeypatch.setattr(support, 'QCoreApplication', SimpleNamespace(instance=lambda: app))
+    results = []
+    support.request_microphone(None, results.append)
+    assert results == [False]
+
+
+def test_macos_requests_undetermined_permission(monkeypatch):
+    from PySide6.QtCore import Qt
+
+    from mirada import platform_support as support
+
+    monkeypatch.setattr(support, 'sys', SimpleNamespace(platform='darwin'))
+    callbacks = []
+    app = SimpleNamespace(checkPermission=lambda p: Qt.PermissionStatus.Undetermined,
+                          requestPermission=lambda p, context, callback: callbacks.append(callback))
+    monkeypatch.setattr(support, 'QCoreApplication', SimpleNamespace(instance=lambda: app))
+    results = []
+    support.request_microphone(None, results.append)
+    assert results == []
+    callbacks[0](SimpleNamespace(status=lambda: Qt.PermissionStatus.Granted))
+    assert results == [True]

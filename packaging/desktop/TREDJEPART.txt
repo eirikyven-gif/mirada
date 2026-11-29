@@ -1,0 +1,12 @@
+Mirada: MIT. Se LICENSE-Mirada.txt.
+Qt for Python / PySide6 / Shiboken: LGPL-3.0, alternativt kommersiell lisens.
+Qt-binærfiler leveres som dynamiske biblioteker og kan erstattes med kompatible versjoner.
+Lisensvilkår og kilder: https://www.qt.io/licensing/ og https://download.qt.io/official_releases/QtForPython/
+NumPy: BSD-3-Clause, https://numpy.org/
+sounddevice: MIT, https://python-sounddevice.readthedocs.io/
+PortAudio: MIT, https://www.portaudio.com/
+PyInstaller: GPL med unntak for distribusjon av bygde apper, https://pyinstaller.org/
+
+Se dependencies.json for installerte versjoner og pakkemetadata i dette bygget.
+Før offentlig distribusjon må lisensfiler, tilhørende kildehenvisninger og
+vilkår for alle medfølgende binærkomponenter kontrolleres for hver plattform.

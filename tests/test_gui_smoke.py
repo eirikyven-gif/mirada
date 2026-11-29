@@ -14,7 +14,8 @@ def qapp():
 
 
 def test_main_window_and_prompter(qapp, tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    from mirada import config
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path / "mirada")
     from mirada.app import MainWindow
     from mirada.settings import SettingsDialog
 
@@ -35,7 +36,8 @@ def test_main_window_and_prompter(qapp, tmp_path, monkeypatch):
 
 
 def test_camera_keys_and_battery_timer(qapp, tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    from mirada import config
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path / "mirada")
     from PySide6.QtCore import QEvent, Qt
     from PySide6.QtGui import QGuiApplication, QKeyEvent
 
@@ -81,7 +83,8 @@ def test_camera_keys_and_battery_timer(qapp, tmp_path, monkeypatch):
 
 
 def test_calibration_flow(qapp, tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    from mirada import config
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path / "mirada")
     from mirada import settings as st
     from mirada.config import load_conf
 
@@ -96,6 +99,7 @@ def test_calibration_flow(qapp, tmp_path, monkeypatch):
                 d._calib_meter.feed(0.36, now=0.0)
         fn()
 
+    monkeypatch.setattr(st, "request_microphone", lambda context, callback: callback(True))
     monkeypatch.setattr(st, "AUDIO_OK", True)
     monkeypatch.setattr(st.VoiceMeter, "start", fake_start)
     monkeypatch.setattr(st.VoiceMeter, "stop", lambda self: None)
@@ -105,10 +109,28 @@ def test_calibration_flow(qapp, tmp_path, monkeypatch):
     d.start_calibration()
     assert d.calib_btn.isEnabled()
     assert d.sens.value() < 60
-    assert "Listo" in d.calib_msg.text()
+    assert "Ferdig" in d.calib_msg.text()
 
     # cerrar el diálogo a mitad de la medición no debe fallar
     monkeypatch.setattr(st.QTimer, "singleShot", staticmethod(lambda ms, fn: None))
     d.start_calibration()
     d.reject()
     d._calib_tick()
+
+
+def test_norwegian_dialogs_and_numbers(qapp):
+    from PySide6.QtCore import QCoreApplication, QLocale
+    from PySide6.QtWidgets import QFileDialog
+
+    from mirada.language import install_language
+
+    translator = install_language(qapp)
+    try:
+        assert QCoreApplication.translate('QFileDialog', 'Open') == 'Åpne'
+        assert QCoreApplication.translate('QDialogButtonBox', 'Cancel') == 'Avbryt'
+        assert QLocale().toString(1.5, 'f', 1) == '1,5'
+        dialog = QFileDialog()
+        dialog.setOption(QFileDialog.Option.DontUseNativeDialog)
+        assert dialog.labelText(QFileDialog.DialogLabel.FileName).replace('&', '') == 'Filnavn:'
+    finally:
+        qapp.removeTranslator(translator)

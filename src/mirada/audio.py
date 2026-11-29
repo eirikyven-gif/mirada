@@ -1,4 +1,4 @@
-"""Detección de voz por volumen del micrófono (sin reconocimiento de palabras)."""
+"""Mikrofonstyring basert på lydnivå, uten gjenkjenning av ord."""
 from __future__ import annotations
 
 import math
@@ -43,7 +43,7 @@ def calibrate(levels: list[float], margin: float = CALIBRATION_MARGIN) -> tuple[
     Devuelve (sensibilidad, nivel_de_ruido, demasiado_ruido).
     """
     if not levels:
-        raise ValueError("no hay muestras de audio")
+        raise ValueError("ingen lydprøver")
     s = sorted(levels)
     noise = s[min(len(s) - 1, int(len(s) * 0.9))]
     threshold = noise + margin

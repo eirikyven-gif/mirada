@@ -5,30 +5,33 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QLocale, QTimer
 from PySide6.QtGui import QAction, QFont, QIcon, QKeySequence
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QPlainTextEdit, QStatusBar, QToolBar
 
 from . import __version__
 from .audio import AUDIO_OK, VoiceMeter
-from .config import APP, SAMPLE, load_conf, parse_sections, reading_minutes, save_conf, script_file
+from .config import APP, SAMPLE, atomic_write, load_conf, parse_sections, reading_minutes, save_conf, script_file
+from .language import install_language
+from .platform_support import request_microphone
 from .prompter import Prompter
 from .remote import RemoteBridge
 from .settings import SettingsDialog
 
-HELP = """Atajos en el prompter:
-  Espacio        pausar / reanudar
-  ↑ / ↓          más rápido / más lento
-  RePág / AvPág  sección anterior / siguiente
-  1-9            saltar a la sección N
-  Inicio         volver al principio (con cuenta regresiva)
-  V              activar / desactivar seguimiento por voz
-  M              modo espejo
-  + / -          tamaño de letra
-  N              alternar modo notch / flotante
-  ← / →          mover el notch para alinearlo con la cámara (Shift: más rápido)
-  Esc            cerrar prompter
-Rueda del mouse: desplazamiento manual. Pasar el mouse encima: pausa."""
+HELP = """Hurtigtaster i teleprompteren:
+  Mellomrom     pause / fortsett
+  ↑ / ↓         raskere / saktere
+  Page Up/Down  forrige / neste seksjon
+  1–9           gå til seksjon
+  Home          tilbake til starten med nedtelling
+  V             slå mikrofonstyring av/på
+  M             speilvisning
+  + / −         skriftstørrelse
+  N             bytt kamerastripe / flytende vindu
+  ← / →         flytt kamerastripen (Shift: større steg)
+  Esc           lukk teleprompteren
+Musehjul: rull manuelt. Pekeren over teksten: pause når dette er aktivert.
+Mikrofonstyring måler lydnivå lokalt; den gjenkjenner ikke ord."""
 
 
 class MainWindow(QMainWindow):
@@ -50,14 +53,14 @@ class MainWindow(QMainWindow):
         f.setStyleHint(QFont.StyleHint.Monospace)
         f.setPointSize(12)
         self.editor.setFont(f)
-        self.editor.setPlaceholderText("Escribe o pega tu guion aquí. Usa # Título para crear secciones.")
+        self.editor.setPlaceholderText("Skriv eller lim inn manuset her. Bruk # Overskrift for å lage seksjoner.")
         try:
             self.editor.setPlainText(script_file().read_text(encoding="utf-8"))
         except Exception:
             self.editor.setPlainText(SAMPLE)
         self.setCentralWidget(self.editor)
 
-        tb = QToolBar("Principal")
+        tb = QToolBar("Hovedverktøylinje")
         tb.setMovable(False)
         self.addToolBar(tb)
 
@@ -69,15 +72,15 @@ class MainWindow(QMainWindow):
             tb.addAction(a)
             return a
 
-        act("▶ Iniciar prompter", self.start_prompter, "Ctrl+Return")
-        act("■ Detener", self.stop_prompter, "Ctrl+.")
+        act("▶ Start teleprompter", self.start_prompter, "Ctrl+Return")
+        act("■ Stopp", self.stop_prompter, "Ctrl+.")
         tb.addSeparator()
-        act("Abrir…", self.open_file, "Ctrl+O")
-        act("Guardar", self.save_file, "Ctrl+S")
-        act("Guardar como…", self.save_as)
+        act("Åpne…", self.open_file, "Ctrl+O")
+        act("Lagre", self.save_file, "Ctrl+S")
+        act("Lagre som…", self.save_as)
         tb.addSeparator()
-        act("Ajustes", self.open_settings, "Ctrl+,")
-        act("Ayuda", self.show_help, "F1")
+        act("Innstillinger", self.open_settings, "Ctrl+,")
+        act("Hjelp", self.show_help, "F1")
 
         self.status = QStatusBar()
         self.setStatusBar(self.status)
@@ -98,40 +101,64 @@ class MainWindow(QMainWindow):
         try:
             path = script_file()
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(self.editor.toPlainText(), encoding="utf-8")
-        except OSError:
-            pass
+            atomic_write(path, self.editor.toPlainText())
+        except OSError as error:
+            self.status.showMessage(f"Kunne ikke lagre automatisk: {error}", 10000)
 
     def open_file(self):
-        fn, _ = QFileDialog.getOpenFileName(self, "Abrir guion", str(Path.home()),
-                                            "Texto (*.txt *.md);;Todos (*)")
+        fn, _ = QFileDialog.getOpenFileName(self, "Åpne manus", str(Path.home()),
+                                            "Tekst (*.txt *.md);;Alle filer (*)",
+                                            options=QFileDialog.Option.DontUseNativeDialog)
         if fn:
+            try:
+                text = Path(fn).read_text(encoding="utf-8-sig")
+            except (OSError, UnicodeError) as error:
+                QMessageBox.warning(self, "Kunne ikke åpne manus", str(error))
+                return
             self.path = Path(fn)
-            self.editor.setPlainText(self.path.read_text(encoding="utf-8", errors="replace"))
+            self.editor.setPlainText(text)
             self.setWindowTitle(f"{APP} — {self.path.name}")
 
     def save_file(self):
         if self.path is None:
             return self.save_as()
-        self.path.write_text(self.editor.toPlainText(), encoding="utf-8")
-        self.status.showMessage(f"Guardado en {self.path}", 3000)
+        try:
+            atomic_write(self.path, self.editor.toPlainText())
+        except OSError as error:
+            QMessageBox.warning(self, "Kunne ikke lagre manus", str(error))
+            return False
+        self.status.showMessage(f"Lagret i {self.path}", 3000)
+        return True
 
     def save_as(self):
-        fn, _ = QFileDialog.getSaveFileName(self, "Guardar guion", str(Path.home() / "guion.md"),
-                                            "Markdown (*.md);;Texto (*.txt)")
+        fn, _ = QFileDialog.getSaveFileName(self, "Lagre manus", str(Path.home() / "manus.md"),
+                                            "Markdown (*.md);;Tekst (*.txt)",
+                                            options=QFileDialog.Option.DontUseNativeDialog)
         if fn:
+            previous = self.path
             self.path = Path(fn)
-            self.save_file()
+            if not self.save_file():
+                self.path = previous
+                return
             self.setWindowTitle(f"{APP} — {self.path.name}")
 
     # ---------- prompter ----------
     def start_prompter(self):
+        if self.conf["voice"]:
+            request_microphone(self, self._start_prompter)
+        else:
+            self._start_prompter(False)
+
+    def _start_prompter(self, microphone_allowed):
         self.stop_prompter()
         self.save_internal()
         self.voice.set_sensitivity(self.conf["sensitivity"])
-        if self.conf["voice"]:
+        if self.conf["voice"] and microphone_allowed:
             if not self.voice.start(self.conf["input_device"]):
-                self.status.showMessage(f"Micrófono no disponible, avance a velocidad fija: {self.voice.error}", 8000)
+                self.status.showMessage(f"Mikrofonen er utilgjengelig. Ruller med fast hastighet: {self.voice.error}",
+                                        8000)
+        if self.conf["voice"] and not microphone_allowed:
+            self.status.showMessage("Mikrofontilgang avslått. Ruller med fast hastighet.", 8000)
         self.prompter = Prompter(self.conf, self.editor.toPlainText(), self.voice)
         self.prompter.closed.connect(self.on_prompter_closed)
         self.prompter.show()
@@ -146,7 +173,7 @@ class MainWindow(QMainWindow):
     def on_prompter_closed(self):
         self.prompter = None
         self.voice.stop()
-        save_conf(self.conf)
+        self.save_configuration()
 
     # ---------- remoto ----------
     def apply_remote(self):
@@ -178,7 +205,7 @@ class MainWindow(QMainWindow):
         d = SettingsDialog(self.conf, self)
         if d.exec():
             d.apply()
-            save_conf(self.conf)
+            self.save_configuration()
             self.voice.set_sensitivity(self.conf["sensitivity"])
             self.apply_remote()
             if self.prompter is not None:
@@ -188,25 +215,31 @@ class MainWindow(QMainWindow):
     def show_help(self):
         txt = f"{APP} {__version__}\n\n{HELP}"
         if self.remote_url:
-            txt += f"\n\nControl remoto: abre en tu teléfono\n{self.remote_url}"
-        QMessageBox.information(self, "Ayuda de Mirada", txt)
+            txt += f"\n\nFjernkontroll: åpne på telefonen\n{self.remote_url}"
+        QMessageBox.information(self, "Hjelp for Mirada", txt)
 
     def update_status(self):
         n = len(parse_sections(self.editor.toPlainText()))
         words = len(self.editor.toPlainText().split())
         mins = reading_minutes(self.editor.toPlainText())
-        msg = f"{words} palabras · ~{mins:.1f} min a 140 ppm · {n} secciones"
+        msg = f"{words} ord · ~{QLocale().toString(mins, 'f', 1)} min ved 140 ord/min · {n} seksjoner"
         if self.remote_url:
-            msg += f" · Remoto: {self.remote_url}"
+            msg += f" · Fjernkontroll: {self.remote_url}"
         if not AUDIO_OK:
-            msg += " · Sin audio (instala PortAudio)"
+            msg += " · Lyd er utilgjengelig"
         self.status.showMessage(msg)
+
+    def save_configuration(self):
+        try:
+            save_conf(self.conf)
+        except OSError as error:
+            self.status.showMessage(f"Kunne ikke lagre innstillingene: {error}", 10000)
 
     def closeEvent(self, e):
         self.save_internal()
         self.stop_prompter()
         self.remote.stop()
-        save_conf(self.conf)
+        self.save_configuration()
         super().closeEvent(e)
 
 
@@ -221,7 +254,7 @@ def app_icon() -> QIcon:
 def setup_platform() -> None:
     """En Wayland, Qt no puede posicionar ventanas ni mantenerlas encima;
     XWayland (xcb) sí, así que se usa por defecto."""
-    if (os.environ.get("WAYLAND_DISPLAY") and "QT_QPA_PLATFORM" not in os.environ
+    if (sys.platform.startswith("linux") and os.environ.get("WAYLAND_DISPLAY") and "QT_QPA_PLATFORM" not in os.environ
             and os.environ.get("MIRADA_WAYLAND") != "1"):
         os.environ["QT_QPA_PLATFORM"] = "xcb"
 
@@ -231,10 +264,12 @@ def main():
         print(f"mirada {__version__}")
         return
     if "--help" in sys.argv or "-h" in sys.argv:
-        print("Uso: mirada [--start] [--version]\n  --start   abre el prompter directamente")
+        print("Bruk: mirada [--start] [--version]\n  --start   åpner teleprompteren direkte")
         return
     setup_platform()
+    QLocale.setDefault(QLocale("nb_NO"))
     app = QApplication(sys.argv)
+    app.translator = install_language(app)
     app.setApplicationName(APP)
     app.setDesktopFileName("mirada")
     app.setApplicationVersion(__version__)

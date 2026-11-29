@@ -42,7 +42,7 @@ def test_defaults_not_shared_between_calls():
 
 
 def test_load_and_save_roundtrip(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path / "mirada")
     assert config.load_conf()["mode"] == "notch"          # sin archivo
     conf = config.load_conf()
     conf["speed"] = 77
@@ -52,7 +52,7 @@ def test_load_and_save_roundtrip(tmp_path, monkeypatch):
 
 
 def test_load_corrupt_file(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path / "mirada")
     (tmp_path / "mirada").mkdir()
     (tmp_path / "mirada" / "config.json").write_text("{no es json")
     assert config.load_conf()["speed"] == DEFAULTS["speed"]
@@ -60,7 +60,7 @@ def test_load_corrupt_file(tmp_path, monkeypatch):
 
 def test_parse_sections():
     text = "# Uno\nhola\n\n## Dos\n#\nfin"
-    assert parse_sections(text) == [("Uno", 0), ("Dos", 3), ("Sección 3", 4)]
+    assert parse_sections(text) == [("Uno", 0), ("Dos", 3), ("Seksjon 3", 4)]
     assert parse_sections("") == []
 
 

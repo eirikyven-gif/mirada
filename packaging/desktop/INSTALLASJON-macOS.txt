@@ -1,0 +1,11 @@
+Installer Mirada for din egen bruker uten administratorpassord:
+1. Åpne Finder og velg Gå > Gå til mappe.
+2. Skriv ~ og opprett mappen Applications hvis den ikke finnes.
+3. Dra Mirada.app fra diskbildet til denne mappen (~/Applications).
+4. Start Mirada derfra. Løs ut diskbildet etterpå.
+
+Appen ber om mikrofontilgang når mikrofonstyring brukes første gang.
+Du trenger ikke gi skjermopptakstilgang eller tilgjengelighetstilgang.
+
+Testpakker er ikke Developer ID-signert eller notarisert. De kan bli
+blokkert av macOS. Slike pakker er for utvikling, ikke ordinær distribusjon.

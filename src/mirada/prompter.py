@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QMenu, QSizeGrip, QWidget
 from .audio import VoiceMeter
 from .config import APP, parse_sections
 from .geometry import fit_floating, notch_rect
+from .platform_support import request_microphone
 
 # Intervalos del temporizador (ms): fluido al avanzar, más lento en reposo para
 # ahorrar batería.
@@ -25,7 +26,7 @@ def rect_tuple(r) -> tuple[int, int, int, int]:
 
 
 def target_screen(conf: dict):
-    """Pantalla elegida en Ajustes; si no existe (monitor desconectado), la principal."""
+    """Skjerm elegida en Innstillinger; si no existe (monitor desconectado), la principal."""
     name = conf.get("screen") or ""
     if name:
         for s in QGuiApplication.screens():
@@ -308,7 +309,9 @@ class Prompter(QWidget):
         elif k == K.Key_V:
             self.conf["voice"] = not self.conf["voice"]
             if self.conf["voice"] and self.voice.stream is None:
-                self.voice.start(self.conf["input_device"])
+                request_microphone(self, self._enable_voice)
+            elif not self.conf["voice"]:
+                self.voice.stop()
         elif k == K.Key_M:
             self.conf["mirror"] = not self.conf["mirror"]
         elif k == K.Key_N:
@@ -323,6 +326,10 @@ class Prompter(QWidget):
             self.close()
         else:
             super().keyPressEvent(e)
+
+    def _enable_voice(self, allowed):
+        if allowed and self.conf["voice"]:
+            self.voice.start(self.conf["input_device"])
 
     def wheelEvent(self, e):
         self.wake()
@@ -359,16 +366,16 @@ class Prompter(QWidget):
 
     def contextMenuEvent(self, e):
         m = QMenu(self)
-        m.addAction("Pausar / reanudar (Espacio)", self.toggle_pause)
-        m.addAction("Desde el inicio (Inicio)", self.restart)
+        m.addAction("Pause / fortsett (mellomrom)", self.toggle_pause)
+        m.addAction("Fra starten (Home)", self.restart)
         if self.sections:
-            sm = m.addMenu("Ir a sección")
+            sm = m.addMenu("Gå til seksjon")
             for i, (name, _) in enumerate(self.sections):
                 sm.addAction(f"{i + 1}. {name}", lambda i=i: self.jump_section(i))
         m.addSeparator()
-        m.addAction("Cambiar modo notch / flotante (N)", self.toggle_mode)
-        m.addAction("Espejo (M)", lambda: self.conf.__setitem__("mirror", not self.conf["mirror"]))
-        m.addAction("Cerrar (Esc)", self.close)
+        m.addAction("Bytt kamerastripe / flytende vindu (N)", self.toggle_mode)
+        m.addAction("Speilvisning (M)", lambda: self.conf.__setitem__("mirror", not self.conf["mirror"]))
+        m.addAction("Lukk (Esc)", self.close)
         m.exec(e.globalPos())
 
     def closeEvent(self, e):
@@ -446,16 +453,16 @@ class Prompter(QWidget):
             p.drawRect(QRectF(pr.left() + 7, pr.top() + 2, 4, pr.height() - 4))
             p.drawRect(QRectF(pr.left() + 15, pr.top() + 2, 4, pr.height() - 4))
 
-        # velocidad / estado pequeño
+        # hastighet / estado pequeño
         p.setPen(QColor(255, 255, 255, 110))
         f = QFont()
         f.setPointSize(8)
         p.setFont(f)
         status = f"{int(c['speed'])} px/s"
         if c["voice"]:
-            status += " · voz" if self.voice.stream is not None else " · sin micrófono"
+            status += " · mikrofonstyring" if self.voice.stream is not None else " · ingen mikrofon"
         if self.hovering and c["hover_pause"]:
-            status += " · pausa (mouse)"
+            status += " · pause (peker)"
         p.drawText(QRectF(10, 4, w / 2, 16), Qt.AlignmentFlag.AlignLeft, status)
 
         # cuenta regresiva

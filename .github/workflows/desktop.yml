@@ -1,0 +1,78 @@
+name: Windows og macOS
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e ".[dev]" pyinstaller==6.22.3
+      - run: ruff check .
+      - run: pytest -v
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Build app
+        run: python -m PyInstaller --noconfirm packaging/desktop/mirada.spec
+      - name: Verify bundled app
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            dist/Mirada/Mirada.exe --version
+          else
+            dist/Mirada.app/Contents/MacOS/Mirada --version
+            plutil -lint dist/Mirada.app/Contents/Info.plist
+            codesign --verify --deep --strict dist/Mirada.app
+          fi
+      - name: Windows installer (per user)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = python -c "from mirada import __version__; print(__version__)"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging/desktop/windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify Windows installation without elevation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist/*-Setup.exe | Select-Object -First 1
+          $install = Start-Process $installer.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw 'Installation failed' }
+          $app = "$env:LOCALAPPDATA\Programs\Mirada\Mirada.exe"
+          if (!(Test-Path $app)) { throw 'Per-user installation missing' }
+          & $app --version
+          $uninstall = Start-Process "$env:LOCALAPPDATA\Programs\Mirada\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw 'Uninstall failed' }
+      - name: macOS disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version=$(python -c 'from mirada import __version__; print(__version__)')
+          mkdir -p build/dmg
+          cp -R dist/Mirada.app build/dmg/
+          cp packaging/desktop/INSTALLASJON-macOS.txt build/dmg/
+          hdiutil create -volname Mirada -srcfolder build/dmg -ov -format UDZO "dist/Mirada-$version-macOS-$(uname -m).dmg"
+      - name: Third-party licenses
+        shell: bash
+        run: |
+          python -m pip inspect > dist/dependencies.json
+          cp LICENSE dist/LICENSE-Mirada.txt
+          cp packaging/desktop/TREDJEPART.txt dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mirada-${{ matrix.os }}-testpakke
+          path: |
+            dist/*-Setup.exe
+            dist/*.dmg
+            dist/*.txt
+            dist/dependencies.json
+          if-no-files-found: error
