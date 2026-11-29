@@ -64,7 +64,7 @@ jobs:
       - name: Third-party licenses
         shell: bash
         run: |
-          python -m pip inspect > dist/dependencies.json
+          python -X utf8 -m pip inspect > dist/dependencies.json
           cp LICENSE dist/LICENSE-Mirada.txt
           cp packaging/desktop/TREDJEPART.txt dist/
       - uses: actions/upload-artifact@v4
