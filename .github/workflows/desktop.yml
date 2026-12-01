@@ -93,12 +93,15 @@ jobs:
           $app = Join-Path $extracted 'Mirada'
           $process = Start-Process (Join-Path $app 'Mirada.exe') -WorkingDirectory $env:RUNNER_TEMP -PassThru
           try {
-            for ($attempt = 0; $attempt -lt 60 -and !$process.MainWindowHandle -and !$process.HasExited; $attempt++) {
-              Start-Sleep -Milliseconds 500
+            for ($attempt = 0; $attempt -lt 60 -and !$process.HasExited; $attempt++) {
               $process.Refresh()
+              if ($process.MainWindowHandle -ne [IntPtr]::Zero) { break }
+              Start-Sleep -Milliseconds 500
             }
-            if (!$process.MainWindowHandle -or !$process.CloseMainWindow() -or !$process.WaitForExit(15000)) {
-              throw 'Det portable programmet åpnet eller lukket seg ikke som forventet.'
+            if ($process.HasExited) { throw "Mirada avsluttet under oppstart med kode $($process.ExitCode)." }
+            if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Mirada åpnet ikke hovedvinduet.' }
+            if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000)) {
+              throw 'Mirada lukket ikke hovedvinduet.'
             }
             if ($process.ExitCode -ne 0) { throw "Mirada avsluttet med kode $($process.ExitCode)." }
             $script = Get-Content (Join-Path $app 'data/mirada/guion.md') -Raw -Encoding UTF8
