@@ -14,6 +14,10 @@ APP = "Mirada"
 
 def config_dir() -> Path:
     if sys.platform == "win32":
+        if getattr(sys, "frozen", False):
+            app_dir = Path(sys.executable).parent
+            if (app_dir / "portable.flag").is_file():
+                return app_dir / "data" / "mirada"
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
         target = base / APP
     elif sys.platform == "darwin":

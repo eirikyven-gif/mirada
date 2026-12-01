@@ -1,5 +1,6 @@
 """Regression checks for user data and desktop permissions."""
 from pathlib import Path
+from shutil import move
 from types import SimpleNamespace
 
 import pytest
@@ -38,6 +39,34 @@ def test_failed_atomic_replace_preserves_script(tmp_path, monkeypatch):
         config.atomic_write(manuscript, 'Nytt manus')
     assert manuscript.read_text(encoding='utf-8') == 'Opprinnelig manus'
     assert list(tmp_path.iterdir()) == [manuscript]
+
+
+def test_portable_windows_data_moves_with_app(tmp_path, monkeypatch):
+    app_dir = tmp_path / 'Mirada på minnepinne'
+    app_dir.mkdir()
+    (app_dir / 'portable.flag').touch()
+    runtime = SimpleNamespace(platform='win32', frozen=True, executable=str(app_dir / 'Mirada.exe'))
+    monkeypatch.setattr(config, 'sys', runtime)
+    profile = tmp_path / 'local' / 'Mirada'
+    monkeypatch.setenv('LOCALAPPDATA', str(profile.parent))
+    profile.mkdir(parents=True)
+    (profile / 'guion.md').write_text('Manus fra installasjonen', encoding='utf-8')
+
+    assert not config.script_file().exists()
+    assert config.config_dir() == app_dir / 'data' / 'mirada'
+    config.atomic_write(config.script_file(), 'Et manus om øyer og blåbær')
+    conf = config.load_conf()
+    conf['speed'] = 77
+    config.save_conf(conf)
+
+    moved = tmp_path / 'Flyttet Mirada'
+    move(app_dir, moved)
+    runtime.executable = str(moved / 'Mirada.exe')
+    assert config.script_file().read_text(encoding='utf-8') == 'Et manus om øyer og blåbær'
+    assert config.load_conf()['speed'] == 77
+
+    runtime.executable = str(tmp_path / 'installert' / 'Mirada.exe')
+    assert config.script_file().read_text(encoding='utf-8') == 'Manus fra installasjonen'
 
 
 def test_macos_denied_permission_never_opens_microphone(monkeypatch):
