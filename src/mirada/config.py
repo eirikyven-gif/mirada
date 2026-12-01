@@ -4,14 +4,35 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import sys
+import tempfile
 from pathlib import Path
+from shutil import copy2
 
 APP = "Mirada"
 
 
 def config_dir() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "mirada"
+    if sys.platform == "win32":
+        if getattr(sys, "frozen", False):
+            app_dir = Path(sys.executable).parent
+            markers = (app_dir / "portable.flag", Path(__file__).with_name("portable.flag"))
+            if any(marker.is_file() for marker in markers):
+                return app_dir / "data" / "mirada"
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        target = base / APP
+    elif sys.platform == "darwin":
+        target = Path.home() / "Library" / "Application Support" / APP
+    else:
+        return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "mirada"
+    # Copy the previous desktop data once; never overwrite newer user data.
+    if not target.exists():
+        legacy = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "mirada"
+        target.mkdir(parents=True, exist_ok=True)
+        for name in ("config.json", "guion.md"):
+            if (legacy / name).is_file():
+                copy2(legacy / name, target / name)
+    return target
 
 
 def config_file() -> Path:
@@ -24,7 +45,7 @@ def script_file() -> Path:
 
 DEFAULTS: dict = {
     "mode": "notch",            # notch | floating
-    "notch_width_pct": 32,      # % del ancho de la pantalla
+    "notch_width_pct": 32,      # % av bredden de la pantalla
     "notch_height": 150,
     "screen": "",               # nombre de la pantalla; vacío = principal
     "camera_x_pct": 50,         # posición horizontal de la cámara, 0-100
@@ -62,17 +83,17 @@ RANGES: dict[str, tuple[int, int]] = {
 MODES = ("notch", "floating")
 PANEL_MODES = ("below", "over")
 
-SAMPLE = """# Apertura
-Hola a todos, gracias por estar aquí.
-Hoy les voy a mostrar cómo funciona Mirada, un teleprompter para Linux.
+SAMPLE = """# Innledning
+Hei alle sammen, og takk for at dere er her.
+Dette er Mirada, en teleprompter som hjelper deg å holde blikket ved kameraet.
 
-# Cómo funciona
-El texto avanza mientras hablas y se detiene cuando haces una pausa.
-Si pasas el mouse por encima, se pausa. Con las flechas cambias la velocidad.
+# Slik fungerer det
+Teksten ruller mens du snakker og stopper når du tar en pause.
+Flytt pekeren over teksten for å pause. Bruk piltastene for å justere hastigheten.
 
-# Cierre
-Las líneas que empiezan con # crean secciones. Puedes saltar entre ellas con las teclas 1 a 9.
-¡Gracias!
+# Avslutning
+Linjer som begynner med # lager seksjoner. Bruk tastene 1 til 9 for å hoppe mellom dem.
+Takk for oppmerksomheten!
 """
 
 
@@ -125,9 +146,24 @@ def load_conf() -> dict:
 def save_conf(conf: dict) -> None:
     path = config_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(conf, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    atomic_write(path, json.dumps(conf, indent=2, ensure_ascii=False))
+
+
+def atomic_write(path: Path, text: str) -> None:
+    """Replace a file only after its complete UTF-8 contents are on disk."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=path.name + ".", suffix=".tmp", delete=False) as f:
+            temp = Path(f.name)
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        temp.replace(path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
 
 
 def parse_sections(text: str) -> list[tuple[str, int]]:
@@ -136,7 +172,7 @@ def parse_sections(text: str) -> list[tuple[str, int]]:
     for i, line in enumerate(text.splitlines()):
         s = line.strip()
         if s.startswith("#"):
-            out.append((s.lstrip("#").strip() or f"Sección {len(out) + 1}", i))
+            out.append((s.lstrip("#").strip() or f"Seksjon {len(out) + 1}", i))
     return out
 
 

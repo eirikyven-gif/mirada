@@ -1,0 +1,12 @@
+Portabel Mirada for Windows x64
+===============================
+
+1. Pakk ut hele ZIP-filen i en mappe du kan skrive til.
+2. Åpne den utpakkede Mirada-mappen og dobbeltklikk Mirada.exe.
+3. Skriv eller lim inn manuset. Velg Start teleprompter (Ctrl+Enter).
+
+Python, Qt og lydavhengigheter følger med. Behold alle filene og mappene
+sammen. Innstillingene og det automatisk lagrede manuset ligger i data\mirada.
+Flytt hele Mirada-mappen mens appen er lukket for å ta med disse filene.
+
+Se LICENSE-Mirada.txt og TREDJEPART.txt for lisens- og kildeinformasjon.

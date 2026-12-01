@@ -1,0 +1,126 @@
+name: Windows og macOS
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e ".[dev]" pyinstaller==6.22.3
+      - run: ruff check .
+      - run: pytest -v
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Build app
+        run: python -m PyInstaller --noconfirm packaging/desktop/mirada.spec
+      - name: Verify bundled app
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            dist/Mirada/Mirada.exe --version
+          else
+            dist/Mirada.app/Contents/MacOS/Mirada --version
+            plutil -lint dist/Mirada.app/Contents/Info.plist
+            codesign --verify --deep --strict dist/Mirada.app
+          fi
+      - name: Windows installer (per user)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = python -c "from mirada import __version__; print(__version__)"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging/desktop/windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify Windows installation without elevation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist/*-Setup.exe | Select-Object -First 1
+          $install = Start-Process $installer.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw 'Installation failed' }
+          $app = "$env:LOCALAPPDATA\Programs\Mirada\Mirada.exe"
+          if (!(Test-Path $app)) { throw 'Per-user installation missing' }
+          & $app --version
+          $uninstall = Start-Process "$env:LOCALAPPDATA\Programs\Mirada\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw 'Uninstall failed' }
+      - name: macOS disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version=$(python -c 'from mirada import __version__; print(__version__)')
+          mkdir -p build/dmg
+          cp -R dist/Mirada.app build/dmg/
+          cp packaging/desktop/INSTALLASJON-macOS.txt build/dmg/
+          image="dist/Mirada-$version-macOS-$(uname -m).dmg"
+          for attempt in 1 2 3; do
+            if hdiutil create -fs HFS+ -volname Mirada -srcfolder build/dmg -ov -format UDZO "$image"; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 5
+          done
+          hdiutil verify "$image"
+      - name: Third-party licenses
+        shell: bash
+        run: |
+          python -X utf8 -m pip inspect > dist/dependencies.json
+          cp LICENSE dist/LICENSE-Mirada.txt
+          cp packaging/desktop/TREDJEPART.txt dist/
+      - name: Build and verify Windows portable ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = python -c "from mirada import __version__; print(__version__)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundle = Join-Path $env:RUNNER_TEMP 'Mirada'
+          Copy-Item dist/Mirada $bundle -Recurse
+          Copy-Item packaging/desktop/portable.flag $bundle
+          Copy-Item packaging/desktop/START-HER-Windows.txt, dist/LICENSE-Mirada.txt, dist/TREDJEPART.txt, dist/dependencies.json $bundle
+          $archive = Join-Path (Resolve-Path dist).Path "Mirada-$version-Windows-x64-Portable.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory($bundle, $archive, 'Optimal', $true)
+
+          $extracted = Join-Path $env:RUNNER_TEMP 'Utpakket prøve med mellomrom'
+          Expand-Archive -LiteralPath $archive -DestinationPath $extracted
+          & ./packaging/test/test-windows-portable.ps1 -Executable (Join-Path $extracted 'Mirada/Mirada.exe')
+      - name: Verify standalone Windows EXE
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $standalone = Get-Item dist/*-Windows-x64-Portable.exe
+          $directory = Join-Path $env:RUNNER_TEMP 'Prøve med bare én fil'
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          $executable = Join-Path $directory 'Mirada.exe'
+          Copy-Item -LiteralPath $standalone.FullName -Destination $executable
+          & ./packaging/test/test-windows-portable.ps1 -Executable $executable
+      - name: Upload standalone Windows EXE
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/*-Windows-x64-Portable.exe
+          archive: false
+          if-no-files-found: error
+      - name: Upload Windows portable ZIP
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/*-Windows-x64-Portable.zip
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mirada-${{ matrix.os }}-testpakke
+          path: |
+            dist/*-Setup.exe
+            dist/*.dmg
+            dist/*.txt
+            dist/dependencies.json
+          if-no-files-found: error

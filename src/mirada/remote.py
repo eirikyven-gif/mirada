@@ -12,27 +12,27 @@ from PySide6.QtCore import QObject, Signal
 
 COMMANDS = {"toggle", "next", "prev", "faster", "slower", "fwd", "back", "restart", "section"}
 
-REMOTE_PAGE = """<!doctype html><html lang="es"><head><meta charset="utf-8">
+REMOTE_PAGE = """<!doctype html><html lang="nb"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mirada remoto</title><style>
+<title>Mirada fjernkontroll</title><style>
 body{margin:0;font:17px system-ui,sans-serif;background:#111;color:#eee;padding:18px}
 h1{font-size:20px;margin:0 0 14px}.row{display:flex;gap:10px;margin-bottom:10px}
 button{flex:1;min-height:64px;font-size:20px;border:0;border-radius:14px;background:#2a2a2a;color:#eee}
 button.main{background:#ff7a59;color:#111;font-weight:700}
 #secs button{display:block;width:100%;min-height:52px;margin-bottom:8px;text-align:left;padding:0 16px;font-size:17px}
 #st{color:#999;margin:8px 0 16px;font-size:15px}</style></head><body>
-<h1>Mirada · control remoto</h1>
-<div class="row"><button class="main" onclick="c('toggle')">⏯ Pausa / seguir</button></div>
-<div class="row"><button onclick="c('prev')">⏮ Sección</button><button onclick="c('next')">Sección ⏭</button></div>
-<div class="row"><button onclick="c('slower')">− Lento</button><button onclick="c('faster')">+ Rápido</button></div>
-<div class="row"><button onclick="c('back')">↑ Retroceder</button><button onclick="c('fwd')">↓ Avanzar</button></div>
-<div class="row"><button onclick="c('restart')">↺ Desde el inicio</button></div>
+<h1>Mirada · fjernkontroll</h1>
+<div class="row"><button class="main" onclick="c('toggle')">⏯ Pause / fortsett</button></div>
+<div class="row"><button onclick="c('prev')">⏮ Seksjon</button><button onclick="c('next')">Seksjon ⏭</button></div>
+<div class="row"><button onclick="c('slower')">− Saktere</button><button onclick="c('faster')">+ Raskere</button></div>
+<div class="row"><button onclick="c('back')">↑ Tilbake</button><button onclick="c('fwd')">↓ Fremover</button></div>
+<div class="row"><button onclick="c('restart')">↺ Fra starten</button></div>
 <div id="st"></div><div id="secs"></div>
 <script>
 const T=encodeURIComponent(new URLSearchParams(location.search).get('t')||'');
 async function c(cmd,i){await fetch('/api/cmd?t='+T+'&c='+cmd+(i!=null?'&i='+i:''),{method:'POST'});load()}
 async function load(){try{const r=await fetch('/api/state?t='+T);const s=await r.json();
-document.getElementById('st').textContent=(s.open?(s.paused?'En pausa':'Corriendo'):'Prompter cerrado')+' · velocidad '+s.speed;
+document.getElementById('st').textContent=(s.open?(s.paused?'På pause':'Ruller'):'Teleprompteren er lukket')+' · hastighet '+s.speed;
 const d=document.getElementById('secs');d.innerHTML='';
 s.sections.forEach((n,i)=>{const b=document.createElement('button');b.textContent=(i+1)+'. '+n;b.onclick=()=>c('section',i);d.appendChild(b)})}catch(e){}}
 load();setInterval(load,2000);
@@ -127,7 +127,7 @@ class RemoteBridge(QObject):
             self.server = ThreadingHTTPServer((host, port), Handler)
         except OSError as e:
             self.server = None
-            return f"No se pudo abrir el puerto {port}: {e}"
+            return f"Kunne ikke åpne porten {port}: {e}"
         self.server.daemon_threads = True
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
