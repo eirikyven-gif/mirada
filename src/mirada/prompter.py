@@ -1,17 +1,28 @@
 """Ventana del prompter: franja bajo la cámara (notch) o ventana flotante."""
 from __future__ import annotations
 
-import html
 import math
 import time
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath, QTextDocument, QTextOption
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QGuiApplication,
+    QPainter,
+    QPainterPath,
+    QTextCharFormat,
+    QTextCursor,
+    QTextDocument,
+    QTextFormat,
+    QTextOption,
+)
 from PySide6.QtWidgets import QMenu, QSizeGrip, QWidget
 
 from .audio import VoiceMeter
-from .config import APP, parse_sections
+from .config import APP
 from .geometry import fit_floating, notch_rect
+from .manuscript import blocks, sections
 from .platform_support import request_microphone
 
 # Intervalos del temporizador (ms): fluido al avanzar, más lento en reposo para
@@ -38,12 +49,11 @@ def target_screen(conf: dict):
 class Prompter(QWidget):
     closed = Signal()
 
-    def __init__(self, conf: dict, text: str, voice: VoiceMeter):
+    def __init__(self, conf: dict, document: QTextDocument, voice: VoiceMeter):
         super().__init__(None)
         self.conf = conf
         self.voice = voice
-        self.text = text
-        self.sections = parse_sections(text)
+        self.sections = sections(document)
         self.offset = 0.0
         self.paused = False
         self.hovering = False
@@ -63,7 +73,7 @@ class Prompter(QWidget):
         self.grip = QSizeGrip(self)
         self.grip.resize(18, 18)
 
-        self.doc = QTextDocument()
+        self.doc = document.clone(self)
         self.doc.setDocumentMargin(0)
         self.build_doc()
         self.apply_mode()
@@ -111,19 +121,21 @@ class Prompter(QWidget):
         opt = QTextOption()
         opt.setWrapMode(QTextOption.WrapMode.WordWrap)
         self.doc.setDefaultTextOption(opt)
-        parts = []
-        for line in self.text.splitlines():
-            s = line.strip()
-            if s.startswith("#"):
-                t = html.escape(s.lstrip("#").strip())
-                parts.append(f'<p style="color:{c["accent_color"]};font-weight:700;'
-                             f'font-size:{int(c["font_size"] * 0.8)}pt;margin-top:14px">{t}</p>')
-            elif s:
-                parts.append(f'<p style="color:{c["text_color"]};margin-bottom:6px">'
-                             f'{html.escape(s)}</p>')
-            else:
-                parts.append('<p style="margin:0">&nbsp;</p>')
-        self.doc.setHtml("".join(parts))
+        for block in blocks(self.doc):
+            paragraph = block.blockFormat()
+            heading = paragraph.headingLevel()
+            paragraph.setTopMargin(14 if heading else min(paragraph.topMargin(), 6))
+            paragraph.setBottomMargin(6 if block.text() else 0)
+            cursor = QTextCursor(block)
+            cursor.setBlockFormat(paragraph)
+            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+            fmt = QTextCharFormat()
+            fmt.setForeground(QColor(c["accent_color"] if heading else c["text_color"]))
+            fmt.setProperty(QTextFormat.Property.FontSizeAdjustment, 0)
+            fmt.setFontPointSize(c["font_size"] * 0.8 if heading else c["font_size"])
+            if heading:
+                fmt.setFontWeight(QFont.Weight.Bold)
+            cursor.mergeCharFormat(fmt)
         self.relayout()
 
     def text_rect(self) -> QRectF:
@@ -141,16 +153,8 @@ class Prompter(QWidget):
                 anchor = (cur, self.offset - (self.section_y[cur] - 4))
         self.doc.setTextWidth(self.text_rect().width())
         new_h = self.doc.size().height()
-        heading_idx = {idx for _, idx in self.sections}
-        self.section_y = []
-        block = self.doc.begin()
-        i = 0
         lay = self.doc.documentLayout()
-        while block.isValid():
-            if i in heading_idx:
-                self.section_y.append(lay.blockBoundingRect(block).top())
-            block = block.next()
-            i += 1
+        self.section_y = [lay.blockBoundingRect(self.doc.findBlockByNumber(idx)).top() for _, idx in self.sections]
         scale = new_h / old_h if old_h > 0 else 1.0
         if anchor and anchor[0] < len(self.section_y):
             self.offset = max(0.0, self.section_y[anchor[0]] - 4 + anchor[1] * scale)

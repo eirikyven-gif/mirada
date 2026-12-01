@@ -44,7 +44,8 @@ Personvern og sikkerhet > Mikrofon.
 
 ## Bruk
 
-1. Skriv eller lim inn manus. En linje med `# Overskrift` oppretter en seksjon.
+1. Skriv eller lim inn manus. Velg overskrift, liste eller utheving i formateringslinjen.
+   Både **Overskrift 1** og **Overskrift 2** oppretter en seksjon i teleprompteren.
 2. Velg **Innstillinger** for skjerm, kameraplassering, skrift og mikrofon.
 3. Velg **Start teleprompter**. Appen teller ned før teksten ruller.
 

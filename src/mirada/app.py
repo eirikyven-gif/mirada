@@ -6,13 +6,14 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QLocale, QTimer
-from PySide6.QtGui import QAction, QFont, QIcon, QKeySequence
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QPlainTextEdit, QStatusBar, QToolBar
+from PySide6.QtGui import QAction, QIcon, QKeySequence
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QStatusBar, QToolBar
 
 from . import __version__
 from .audio import AUDIO_OK, VoiceMeter
-from .config import APP, SAMPLE, atomic_write, load_conf, parse_sections, reading_minutes, save_conf, script_file
+from .config import APP, SAMPLE, atomic_write, load_conf, reading_minutes, save_conf, script_file
 from .language import install_language
+from .manuscript import FormattingToolbar, ManuscriptEditor, sections, to_markdown
 from .platform_support import request_microphone
 from .prompter import Prompter
 from .remote import RemoteBridge
@@ -48,16 +49,12 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle(APP)
         self.resize(900, 640)
-        self.editor = QPlainTextEdit()
-        f = QFont("monospace")
-        f.setStyleHint(QFont.StyleHint.Monospace)
-        f.setPointSize(12)
-        self.editor.setFont(f)
-        self.editor.setPlaceholderText("Skriv eller lim inn manuset her. Bruk # Overskrift for å lage seksjoner.")
+        self.editor = ManuscriptEditor()
         try:
-            self.editor.setPlainText(script_file().read_text(encoding="utf-8"))
-        except Exception:
-            self.editor.setPlainText(SAMPLE)
+            text = script_file().read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            text = SAMPLE
+        self.editor.load_markdown(text)
         self.setCentralWidget(self.editor)
 
         tb = QToolBar("Hovedverktøylinje")
@@ -81,6 +78,9 @@ class MainWindow(QMainWindow):
         tb.addSeparator()
         act("Innstillinger", self.open_settings, "Ctrl+,")
         act("Hjelp", self.show_help, "F1")
+        self.addToolBarBreak()
+        self.formatting = FormattingToolbar(self.editor, self)
+        self.addToolBar(self.formatting)
 
         self.status = QStatusBar()
         self.setStatusBar(self.status)
@@ -101,7 +101,7 @@ class MainWindow(QMainWindow):
         try:
             path = script_file()
             path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write(path, self.editor.toPlainText())
+            atomic_write(path, to_markdown(self.editor.document()))
         except OSError as error:
             self.status.showMessage(f"Kunne ikke lagre automatisk: {error}", 10000)
 
@@ -116,14 +116,14 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "Kunne ikke åpne manus", str(error))
                 return
             self.path = Path(fn)
-            self.editor.setPlainText(text)
+            self.editor.load_markdown(text)
             self.setWindowTitle(f"{APP} — {self.path.name}")
 
     def save_file(self):
         if self.path is None:
             return self.save_as()
         try:
-            atomic_write(self.path, self.editor.toPlainText())
+            atomic_write(self.path, to_markdown(self.editor.document()))
         except OSError as error:
             QMessageBox.warning(self, "Kunne ikke lagre manus", str(error))
             return False
@@ -159,7 +159,7 @@ class MainWindow(QMainWindow):
                                         8000)
         if self.conf["voice"] and not microphone_allowed:
             self.status.showMessage("Mikrofontilgang avslått. Ruller med fast hastighet.", 8000)
-        self.prompter = Prompter(self.conf, self.editor.toPlainText(), self.voice)
+        self.prompter = Prompter(self.conf, self.editor.document(), self.voice)
         self.prompter.closed.connect(self.on_prompter_closed)
         self.prompter.show()
         self.prompter.raise_()
@@ -197,7 +197,7 @@ class MainWindow(QMainWindow):
             "open": p is not None,
             "paused": bool(p.paused) if p else True,
             "speed": int(self.conf["speed"]),
-            "sections": [n for n, _ in parse_sections(self.editor.toPlainText())],
+            "sections": [title for title, _ in (p.sections if p else self.editor_sections)],
         }
 
     # ---------- ajustes / ayuda ----------
@@ -219,9 +219,11 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, "Hjelp for Mirada", txt)
 
     def update_status(self):
-        n = len(parse_sections(self.editor.toPlainText()))
-        words = len(self.editor.toPlainText().split())
-        mins = reading_minutes(self.editor.toPlainText())
+        self.editor_sections = sections(self.editor.document())
+        text = self.editor.toPlainText()
+        n = len(self.editor_sections)
+        words = len(text.split())
+        mins = reading_minutes(text)
         msg = f"{words} ord · ~{QLocale().toString(mins, 'f', 1)} min ved 140 ord/min · {n} seksjoner"
         if self.remote_url:
             msg += f" · Fjernkontroll: {self.remote_url}"

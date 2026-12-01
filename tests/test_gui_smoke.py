@@ -134,3 +134,78 @@ def test_norwegian_dialogs_and_numbers(qapp):
         assert dialog.labelText(QFileDialog.DialogLabel.FileName).replace('&', '') == 'Filnavn:'
     finally:
         qapp.removeTranslator(translator)
+
+
+def test_formatting_reaches_saved_manuscript_and_prompter(qapp, tmp_path, monkeypatch):
+    from PySide6.QtGui import QFont, QTextListFormat
+
+    from mirada import config
+    from mirada.app import MainWindow
+
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path / "data")
+    w = MainWindow()
+    w.editor.load_markdown("#Innledning\nLes dette\nTre ord\n\nNeste del\n\nØvelse\n\nOpptak")
+    w.editor.find("dette")
+    w.formatting.bold.trigger()
+    w.formatting.italic.trigger()
+    w.formatting.strike.trigger()
+    w.editor.find("Neste del")
+    w.formatting.heading.activated.emit(2)
+    w.editor.find("Øvelse")
+    w.formatting.lists.activated.emit(1)
+    w.editor.find("Opptak")
+    w.formatting.lists.activated.emit(2)
+
+    w.path = tmp_path / "manus.md"
+    assert w.save_file()
+    markdown = w.path.read_text(encoding="utf-8")
+    assert "# Innledning" in markdown and "## Neste del" in markdown
+    assert "***~~dette~~***" in markdown
+    assert "- Øvelse" in markdown and "1. Opptak" in markdown
+
+    w.editor.load_markdown(markdown)
+    assert w.editor.toPlainText() == "Innledning\nLes dette\nTre ord\nNeste del\nØvelse\nOpptak"
+    w.conf["voice"] = False
+    w.start_prompter()
+    p = w.prompter
+    assert p is not None
+    assert [title for title, _ in p.sections] == ["Innledning", "Neste del"]
+    p.jump_section(1)
+    assert p.current_section() == 1
+    mark = p.doc.find("dette").charFormat()
+    assert mark.fontWeight() == QFont.Weight.Bold
+    assert mark.fontItalic() and mark.fontStrikeOut()
+    assert p.doc.find("Innledning").charFormat().fontPointSize() < mark.fontPointSize()
+    assert p.doc.find("Øvelse").currentList().format().style() == QTextListFormat.Style.ListDisc
+    assert p.doc.find("Opptak").currentList().format().style() == QTextListFormat.Style.ListDecimal
+    assert config.script_file().read_text(encoding="utf-8") == markdown
+    w.close()
+
+
+def test_typing_and_clearing_formatting(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QTextCursor
+    from PySide6.QtTest import QTest
+
+    from mirada import config
+    from mirada.app import MainWindow
+    from mirada.manuscript import to_markdown
+
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path)
+    w = MainWindow()
+    w.editor.load_markdown("# Overskrift")
+    w.editor.moveCursor(QTextCursor.MoveOperation.End)
+    QTest.keyClick(w.editor, Qt.Key.Key_Return)
+    w.formatting.italic.trigger()
+    QTest.keyClicks(w.editor, "Kursiv")
+    assert to_markdown(w.editor.document()) == "# Overskrift\n\n*Kursiv*\n"
+
+    w.editor.selectAll()
+    clear = next(action for action in w.formatting.actions() if action.text() == "Fjern formatering")
+    clear.trigger()
+    assert w.editor.toPlainText() == "Overskrift\nKursiv"
+    assert "#" not in to_markdown(w.editor.document())
+    assert "*" not in to_markdown(w.editor.document())
+    w.editor.undo()
+    assert to_markdown(w.editor.document()) == "# Overskrift\n\n*Kursiv*\n"
+    w.close()
