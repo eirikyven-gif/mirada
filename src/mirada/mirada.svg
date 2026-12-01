@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <rect x="8" y="16" width="112" height="84" rx="12" fill="#1c1c22"/>
-  <rect x="14" y="22" width="100" height="72" rx="6" fill="#2b2b33"/>
-  <path d="M34 22h60v20a8 8 0 0 1-8 8H42a8 8 0 0 1-8-8z" fill="#08080a"/>
-  <circle cx="64" cy="29" r="3.5" fill="#ff7a59"/>
-  <rect x="42" y="36" width="44" height="3" rx="1.5" fill="#f2f2f2"/>
-  <rect x="46" y="42" width="36" height="3" rx="1.5" fill="#f2f2f2" opacity=".6"/>
-  <rect x="52" y="100" width="24" height="10" fill="#1c1c22"/>
-  <rect x="38" y="108" width="52" height="6" rx="3" fill="#1c1c22"/>
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#161b26"/>
+  <!-- Camera behind the glass -->
+  <path d="M68 32h10l6-8h16l6 8h3a6 6 0 0 1 6 6v23a6 6 0 0 1-6 6H68a6 6 0 0 1-6-6V38a6 6 0 0 1 6-6z"
+        fill="#3c4d61"/>
+  <circle cx="92" cy="48" r="13" fill="#ff7a59"/>
+  <circle cx="92" cy="48" r="8" fill="#161b26"/>
+  <circle cx="95" cy="45" r="2.5" fill="#ffe2d8"/>
+  <!-- Prompter tray and angled glass -->
+  <path d="M28 94h74l-8 12H23z" fill="#657990"/>
+  <path d="M19 48h60l23 46H42z" fill="#244653" stroke="#96d9e3" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M37 61h38M43 71h37M48 81h23" fill="none" stroke="#f1fafb" stroke-width="4.5" stroke-linecap="round"/>
 </svg>

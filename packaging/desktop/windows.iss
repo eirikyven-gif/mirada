@@ -17,6 +17,7 @@ OutputBaseFilename=Mirada-{#AppVersion}-Windows-x64-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=mirada.ico
 UninstallDisplayIcon={app}\Mirada.exe
 CloseApplications=yes
 [Languages]
