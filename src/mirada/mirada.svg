@@ -1,13 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <rect x="4" y="4" width="120" height="120" rx="26" fill="#161b26"/>
-  <!-- Camera behind the glass -->
-  <path d="M68 32h10l6-8h16l6 8h3a6 6 0 0 1 6 6v23a6 6 0 0 1-6 6H68a6 6 0 0 1-6-6V38a6 6 0 0 1 6-6z"
-        fill="#3c4d61"/>
-  <circle cx="92" cy="48" r="13" fill="#ff7a59"/>
-  <circle cx="92" cy="48" r="8" fill="#161b26"/>
-  <circle cx="95" cy="45" r="2.5" fill="#ffe2d8"/>
-  <!-- Prompter tray and angled glass -->
-  <path d="M28 94h74l-8 12H23z" fill="#657990"/>
-  <path d="M19 48h60l23 46H42z" fill="#244653" stroke="#96d9e3" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M37 61h38M43 71h37M48 81h23" fill="none" stroke="#f1fafb" stroke-width="4.5" stroke-linecap="round"/>
+  <rect x="4" y="4" width="120" height="120" rx="19" fill="#161b26"/>
+  <!-- Camera frame -->
+  <path d="M21 38V24q0-3 3-3h15m50 0h15q3 0 3 3v14M21 90v14q0 3 3 3h15m50 0h15q3 0 3-3V90"
+        fill="none" stroke="#96d9e3" stroke-width="8.5" stroke-linecap="round"/>
+  <!-- Six-blade aperture -->
+  <circle cx="64" cy="51" r="26.5" fill="#ff7a59"/>
+  <path d="m48.5 51 7.75-13.4h15.5L79.5 51l-7.75 13.4h-15.5z" fill="#161b26"/>
+  <path d="M48.5 51l18-31.2M56.25 37.6H94M71.75 37.6l18 31.2M79.5 51l-18 31.2M71.75 64.4H34M56.25 64.4l-18-31.2"
+        fill="none" stroke="#161b26" stroke-width="2.25"/>
+  <!-- Manuscript lines -->
+  <path d="M43 87h42M43 98.5h42"
+        fill="none" stroke="#f1fafb" stroke-width="7.5" stroke-linecap="round"/>
 </svg>
