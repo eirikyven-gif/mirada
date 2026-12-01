@@ -16,7 +16,8 @@ def config_dir() -> Path:
     if sys.platform == "win32":
         if getattr(sys, "frozen", False):
             app_dir = Path(sys.executable).parent
-            if (app_dir / "portable.flag").is_file():
+            markers = (app_dir / "portable.flag", Path(__file__).with_name("portable.flag"))
+            if any(marker.is_file() for marker in markers):
                 return app_dir / "data" / "mirada"
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
         target = base / APP

@@ -83,33 +83,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $bundle = Join-Path $env:RUNNER_TEMP 'Mirada'
           Copy-Item dist/Mirada $bundle -Recurse
-          New-Item (Join-Path $bundle 'portable.flag') -ItemType File | Out-Null
+          Copy-Item packaging/desktop/portable.flag $bundle
           Copy-Item packaging/desktop/START-HER-Windows.txt, dist/LICENSE-Mirada.txt, dist/TREDJEPART.txt, dist/dependencies.json $bundle
           $archive = Join-Path (Resolve-Path dist).Path "Mirada-$version-Windows-x64-Portable.zip"
           [IO.Compression.ZipFile]::CreateFromDirectory($bundle, $archive, 'Optimal', $true)
 
           $extracted = Join-Path $env:RUNNER_TEMP 'Utpakket prøve med mellomrom'
           Expand-Archive -LiteralPath $archive -DestinationPath $extracted
-          $app = Join-Path $extracted 'Mirada'
-          $process = Start-Process (Join-Path $app 'Mirada.exe') -WorkingDirectory $env:RUNNER_TEMP -PassThru
-          try {
-            for ($attempt = 0; $attempt -lt 60 -and !$process.HasExited; $attempt++) {
-              $process.Refresh()
-              if ($process.MainWindowHandle -ne [IntPtr]::Zero) { break }
-              Start-Sleep -Milliseconds 500
-            }
-            if ($process.HasExited) { throw "Mirada avsluttet under oppstart med kode $($process.ExitCode)." }
-            if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Mirada åpnet ikke hovedvinduet.' }
-            if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000)) {
-              throw 'Mirada lukket ikke hovedvinduet.'
-            }
-            if ($process.ExitCode -ne 0) { throw "Mirada avsluttet med kode $($process.ExitCode)." }
-            $script = Get-Content (Join-Path $app 'data/mirada/guion.md') -Raw -Encoding UTF8
-            if ($script -notlike '# Innledning*') { throw 'Det norske eksempelmanuset ble ikke lagret.' }
-            if (!(Test-Path (Join-Path $app 'data/mirada/config.json'))) { throw 'Portable innstillinger mangler.' }
-          } finally {
-            if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
-          }
+          & ./packaging/test/test-windows-portable.ps1 -Executable (Join-Path $extracted 'Mirada/Mirada.exe')
+      - name: Verify standalone Windows EXE
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $standalone = Get-Item dist/*-Windows-x64-Portable.exe
+          $directory = Join-Path $env:RUNNER_TEMP 'Prøve med bare én fil'
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          $executable = Join-Path $directory 'Mirada.exe'
+          Copy-Item -LiteralPath $standalone.FullName -Destination $executable
+          & ./packaging/test/test-windows-portable.ps1 -Executable $executable
+      - name: Upload standalone Windows EXE
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/*-Windows-x64-Portable.exe
+          archive: false
+          if-no-files-found: error
       - name: Upload Windows portable ZIP
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

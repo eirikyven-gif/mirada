@@ -13,10 +13,12 @@ Det er foreløpig ikke publisert en ferdig, signert Windows-/Mac-utgave.
 
 ### Windows
 
-For portabel bruk, last ned `Mirada-VERSJON-Windows-x64-Portable.zip` fra
+For å starte Mirada fra én fil, last ned `Mirada-VERSJON-Windows-x64-Portable.exe` fra
 **Artifacts** i [Windows og macOS-arbeidsflyten](https://github.com/eirikyven-gif/mirada/actions/workflows/desktop.yml).
-Pakk ut hele ZIP-filen og start `Mirada.exe` fra den utpakkede mappen.
-Innstillinger og automatisk lagret manus følger med når du flytter hele mappen.
+Legg filen i en mappe du kan skrive til, og dobbeltklikk den. Python, Qt og lydavhengighetene følger med i filen.
+
+Den portable ZIP-pakken er også tilgjengelig. Pakk ut hele arkivet og start
+`Mirada.exe` fra den utpakkede mappen.
 
 Kjør `Mirada-VERSJON-Windows-x64-Setup.exe`. Installasjonen gjelder bare din
 bruker, under `%LOCALAPPDATA%\Programs\Mirada`, og ber ikke om administratorrettigheter.
@@ -72,7 +74,7 @@ Bruk **Lagre som** for å ha en egen kopi. Bare ren tekst og Markdown støttes.
 
 | Plattform | Innstillinger og automatisk lagret manus |
 |---|---|
-| Windows, portabel | `data\mirada` i den utpakkede Mirada-mappen |
+| Windows, portabel | `data\mirada` ved siden av `.exe`-filen |
 | Windows | `%LOCALAPPDATA%\Mirada` |
 | macOS | `~/Library/Application Support/Mirada` |
 | Linux | `$XDG_CONFIG_HOME/mirada` eller `~/.config/mirada` |

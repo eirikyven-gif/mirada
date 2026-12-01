@@ -11,7 +11,11 @@ python -m pip install -e ".[dev]" pyinstaller==6.22.3
 python -m PyInstaller --noconfirm packaging/desktop/mirada.spec
 ```
 
-Bygget er en mappe på Windows og en `.app` på Mac. PyInstaller samler Qt-plugins,
+På Windows ligger den frittstående `Mirada-VERSJON-Windows-x64-Portable.exe` og
+mappen `Mirada` i `dist/`. Den frittstående filen pakker avhengighetene ut i en
+midlertidig mappe ved oppstart og lagrer brukerdata i `data\mirada` ved siden av
+programfilen. GitHub Actions tester oppstart med bare `.exe`-filen i en tom mappe.
+Mac-bygget er en `.app`. PyInstaller samler Qt-plugins,
 oversettelser og sounddevice/PortAudio via sine standardhooks. Sjekk at PortAudio
 faktisk følger med hver arkitektur; dette kan ikke bekreftes av Linux-tester.
 

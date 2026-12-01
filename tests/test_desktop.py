@@ -41,10 +41,16 @@ def test_failed_atomic_replace_preserves_script(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == [manuscript]
 
 
-def test_portable_windows_data_moves_with_app(tmp_path, monkeypatch):
+@pytest.mark.parametrize('bundled_flag', [False, True])
+def test_portable_windows_data_moves_with_app(tmp_path, monkeypatch, bundled_flag):
     app_dir = tmp_path / 'Mirada på minnepinne'
     app_dir.mkdir()
-    (app_dir / 'portable.flag').touch()
+    resources = tmp_path / 'temp' / 'mirada' if bundled_flag else app_dir
+    resources.mkdir(parents=True, exist_ok=True)
+    marker = resources / 'portable.flag'
+    marker.touch()
+    if bundled_flag:
+        monkeypatch.setattr(config, '__file__', str(resources / 'config.py'))
     runtime = SimpleNamespace(platform='win32', frozen=True, executable=str(app_dir / 'Mirada.exe'))
     monkeypatch.setattr(config, 'sys', runtime)
     profile = tmp_path / 'local' / 'Mirada'
@@ -65,6 +71,8 @@ def test_portable_windows_data_moves_with_app(tmp_path, monkeypatch):
     assert config.script_file().read_text(encoding='utf-8') == 'Et manus om øyer og blåbær'
     assert config.load_conf()['speed'] == 77
 
+    if bundled_flag:
+        marker.unlink()
     runtime.executable = str(tmp_path / 'installert' / 'Mirada.exe')
     assert config.script_file().read_text(encoding='utf-8') == 'Manus fra installasjonen'
 
